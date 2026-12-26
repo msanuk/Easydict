@@ -49,14 +49,17 @@ extension AppleOCREngine {
     /// Protected by `accurateRecognitionLock` until the underlying Vision operation exits.
     private static var hasAccurateRecognitionInFlight = false
 
-    /// Whether later accurate attempts use the regular limit. Protected by `accurateRecognitionLock`.
-    private static var hasPreparedAccurateRecognition = false
+    /// Whether an accurate attempt used up its whole limit. Protected by `accurateRecognitionLock`.
+    private static var hasAccurateRecognitionStalled = false
 
-    /// Maximum time for an accurate attempt (including slot waiting) or one fast fallback.
+    /// Maximum time for one fast fallback, or for an accurate attempt after one has stalled.
     private var recognitionTimeout: TimeInterval { 5 }
 
-    /// The first accurate attempt after an install or system update also compiles the Vision model,
-    /// which took 28 to 43 seconds when measured on macOS 27.
+    /// Maximum time for an accurate attempt (including slot waiting) until one stalls.
+    ///
+    /// After an install or system update, Vision compiles models the first time it meets a script,
+    /// such as Chinese, Latin or Arabic, even with automatic detection. Each took 14 to 43 seconds
+    /// on macOS 27, so one success does not mean the next script is ready.
     private var modelPreparationTimeout: TimeInterval { 60 }
 
     /// Claims the accurate slot until the underlying Vision operation exits.
@@ -76,27 +79,17 @@ extension AppleOCREngine {
         accurateRecognitionLock.unlock()
     }
 
-    /// Ends the longer first wait, after either a finished attempt or one full wait without a result.
-    private static func finishAccuratePreparation() {
+    /// Shortens later accurate attempts, so stalled Vision work causes only one long wait.
+    private static func markAccurateRecognitionStalled() {
         accurateRecognitionLock.lock()
-        hasPreparedAccurateRecognition = true
+        hasAccurateRecognitionStalled = true
         accurateRecognitionLock.unlock()
     }
 
-    /// Waits for the model only when fast recognition could not read the text anyway: it supports a
-    /// few Latin languages, and returns garbled text for others such as Chinese.
-    @available(macOS 26.0, *)
-    private func accurateRecognitionTimeout(for language: TranslationLanguage) -> TimeInterval {
+    private func accurateRecognitionTimeout() -> TimeInterval {
         Self.accurateRecognitionLock.lock()
-        let isPrepared = Self.hasPreparedAccurateRecognition
-        Self.accurateRecognitionLock.unlock()
-        guard !isPrepared else { return recognitionTimeout }
-
-        var request = RecognizeTextRequest()
-        request.recognitionLevel = .fast
-        let isSupportedByFast = language != .auto
-            && request.supportedRecognitionLanguages.contains { $0.isEquivalent(to: language.localeLanguage) }
-        return isSupportedByFast ? recognitionTimeout : modelPreparationTimeout
+        defer { Self.accurateRecognitionLock.unlock() }
+        return Self.hasAccurateRecognitionStalled ? recognitionTimeout : modelPreparationTimeout
     }
 
     /// Checks if a given language is a valid and supported language for Vision's OCR.
@@ -113,8 +106,7 @@ extension AppleOCREngine {
         language: TranslationLanguage
     ) async throws
         -> [RecognizedTextObservation] {
-        let accurateTimeout = accurateRecognitionTimeout(for: language)
-        let waitsForModel = accurateTimeout > recognitionTimeout
+        let accurateTimeout = accurateRecognitionTimeout()
         do {
             return try await Task.withTimeout(
                 seconds: accurateTimeout
@@ -127,26 +119,18 @@ extension AppleOCREngine {
                 }
                 defer { Self.releaseAccurateRecognition() }
                 try Task.checkCancellation()
-                let observations = try await performModernVisionOCR(
+                return try await performModernVisionOCR(
                     on: cgImage,
                     language: language,
                     recognitionLevel: .accurate
                 )
-                // English and Chinese use separate models, so a success for a language that fast
-                // recognition supports does not mean the other model is ready.
-                if waitsForModel {
-                    Self.finishAccuratePreparation()
-                }
-                return observations
             }
         } catch is CancellationError {
             throw CancellationError()
         } catch {
             try Task.checkCancellation()
-            // An image without text also loads the model, and only reports the missing text as an error.
-            let hasNoText = (error as? QueryError)?.type == .noResult
-            if waitsForModel, hasNoText || error is TaskTimeoutError {
-                Self.finishAccuratePreparation()
+            if error is TaskTimeoutError {
+                Self.markAccurateRecognitionStalled()
             }
             logAccurateRecognitionFallback(error: error, timeout: accurateTimeout)
         }
