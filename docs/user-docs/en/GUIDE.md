@@ -18,6 +18,7 @@ Requires macOS 13.0 or later (macOS 11/12 users can use [2.7.2](https://github.c
 | Selection translation | `Option + D` | Translate the currently selected text |
 | Screenshot translation | `Option + S` | Capture an area, recognize text, and translate |
 | Silent screenshot OCR | `Option + Shift + S` | Recognize text from an area and copy to clipboard |
+| Capture and annotate | `Option + Shift + A` | Capture an area, then annotate, copy, save, or pin it |
 | Show mini window | `Option + F` | Open the mini query window |
 
 ### Restore a shortcut
@@ -28,7 +29,7 @@ Return to query and Shift + Return to insert a new line are built into the query
 
 - **Settings → Translation** has **Type to Translate**, **Translate Selection**, and **Translate Clipboard Contents**.
   Open **More Shortcuts** on that page for the other translation shortcuts and the in-app shortcuts.
-- **Settings → Screenshot** has the screenshot translation and silent screenshot OCR shortcuts.
+- **Settings → Screenshot** has the shortcuts for screenshot translation, silent screenshot OCR, and **Capture and Annotate**.
   Open **More Shortcuts** on that page for **Screenshot OCR**, **Clipboard OCR**, and **Show OCR Window**.
 
 Seven global actions have no default shortcut: **Translate Clipboard Contents**, **Toggle Selection Translation**,
@@ -36,6 +37,9 @@ Seven global actions have no default shortcut: **Translate Clipboard Contents**,
 **Show OCR Window**. The in-app action **Replace newline with space** also has no default shortcut.
 
 To restore any of these eight actions, click the clear button at the right end of its shortcut field.
+
+If you upgrade from a version without **Capture and Annotate**, its shortcut is not set for you. Record
+`Option + Shift + A` as described above, or use the action from the menu bar.
 
 If another Easydict action already uses the combination you want, clear or reassign that action
 first. Then record the combination for the action you are restoring.
@@ -45,7 +49,7 @@ first. Then record the combination for the action you are restoring.
 Grant permissions as needed under System Settings → Privacy & Security (reinstalling the app may require re-granting):
 
 - **Accessibility**: read selected text and perform text replacement.
-- **Screen Recording**: screenshot translation and OCR.
+- **Screen Recording**: screenshot translation, OCR, and annotation.
 - **Automation**: control browsers or Shortcuts when used.
 
 ## Selection translation
@@ -58,6 +62,32 @@ By default, the lookup icon can appear for any language. To hide it for one or m
 - **TTS**: supports Apple, Baidu, Bing, Google, and Youdao; configure default voice and auto-play in TTS settings.
 
 Silent Screenshot OCR uses the default source language. Changing the source language in the translation window’s language bar updates this default. If OCR misses text, switch the source language back to automatic detection there and capture the same area again.
+
+## Annotate and pin screenshots
+
+Press `Option + Shift + A` and select an area. The capture stays in place with a toolbar next to it.
+
+| Key | Action |
+| --- | --- |
+| `1` / `2` / `3` / `4` | Rectangle / arrow / pen / text |
+| `-` / `+` | Change line width and text size |
+| `Command + Z` | Undo the last annotation |
+| `Return` / `Command + C` | Copy the image and close |
+| `S` | Save as a PNG image |
+| `P` | Pin to the screen |
+| `C` | Select text in the image, then press again to copy |
+| `T` | Translate the screenshot |
+| `Esc` / right-click | Close |
+
+- **Annotate**: choose a color in the toolbar. Line width and text size apply to annotations you add afterwards. While typing text, press Return to finish or Esc to discard it.
+- **Copy text**: press `C`, drag to select text, then press `C` again to copy it. If nothing is selected, all text is copied. If your system cannot select text in images, `C` copies all text right away.
+- **Translate**: recognition uses the original image without annotations. While annotating, the shortcuts for screenshot translation and selection translation also translate the current capture.
+
+A pinned screenshot stays above other windows:
+
+- **Move and zoom**: drag to move it. Scroll or pinch to zoom. You can also click it, then press `Command + +`, `Command + -`, or `Command + 0` to zoom in, zoom out, or return to actual size.
+- **Copy and save**: click it, then press `Command + C` to copy the image, `Command + S` to save it, or `C` to select text. These actions and translation are also in the right-click menu.
+- **Close**: double-click it, or click it and press Esc. While you are selecting text, the first Esc only ends the selection.
 
 ## Service settings
 
@@ -74,7 +104,7 @@ AI results support Markdown. You can copy a result, retry a query, or collapse a
 ## Privacy
 
 - **Query history** is off by default. Turning on Favorites & History also records your queries.
-- **Diagnostic screenshots** are saved separately in the app log folder by default. Easydict keeps the last 10. Check for sensitive information before sharing logs.
+- **Diagnostic screenshots** are saved separately in the app log folder by default. Easydict keeps the last 10. Check for sensitive information before sharing logs. Images taken with **Capture and Annotate** are not saved there. They are written to a file only when you choose to save them.
 
 ## In-app shortcuts
 
@@ -94,6 +124,7 @@ Active when an Easydict window is focused:
 
 - **The selection shortcut works but no icon appears**. Check the [language and length filters](#selection-translation). Languages you previously excluded stay excluded after an upgrade.
 - **Selection or screenshot not working**: check Accessibility / Screen Recording permission and restart Easydict; use screenshot OCR when an app blocks copying.
+- **The first text recognition is slow**: after you install Easydict or update macOS, the system prepares a recognition model the first time it meets each kind of script. This can take tens of seconds. Later recognition runs at normal speed.
 - **Single service failing**: check that it is enabled, along with its API key, CLI login, or network.
 - **Unsupported language**: language coverage varies by provider; try another service.
 - **Settings not applying**: quit and reopen Easydict, and ensure only one copy is running.
