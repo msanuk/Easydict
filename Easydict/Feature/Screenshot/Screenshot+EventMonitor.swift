@@ -37,6 +37,7 @@ extension Screenshot {
                 }
             }
         }
+        escapeHotKey.start { [weak self] in self?.finishCapture(nil) }
         eventMonitor = NSEvent.addLocalMonitorForEvents(matching: .rightMouseDown) { [weak self] event in
             guard let self, isTakingScreenshot else { return event }
             finishCapture(nil)
@@ -46,6 +47,7 @@ extension Screenshot {
 
     func removeEventMonitor() {
         keyboardEventTap.finish()
+        escapeHotKey.stop()
         if let eventMonitor {
             NSEvent.removeMonitor(eventMonitor)
             self.eventMonitor = nil

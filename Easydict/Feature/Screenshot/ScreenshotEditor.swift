@@ -7,11 +7,13 @@
 //
 
 import AppKit
+import Combine
 import SFSafeSymbols
+import UniformTypeIdentifiers
 
 // MARK: - ScreenshotEditor
 
-/// Annotates a captured area in place. Nothing is written to disk.
+/// Annotates a captured area in place. The image reaches the disk only when the user saves it.
 @MainActor
 final class ScreenshotEditor {
     // MARK: Internal
@@ -73,6 +75,21 @@ final class ScreenshotEditor {
         QueryWindowManager.shared.translateScreenshot(source.image, screen: source.screen, point: source.anchor)
     }
 
+    /// Lets text be selected first. The next call copies the selection, or all text without one.
+    func copyText() {
+        guard let source, let canvas else { return }
+        if let overlay = canvas.textOverlay {
+            if overlay.copyText() { close() }
+            return
+        }
+        if ScreenshotTextOverlay.isSupported {
+            canvas.beginSelectingText()
+            return
+        }
+        close()
+        QueryWindowManager.shared.background.recognize(source.image, screen: source.screen, point: source.anchor)
+    }
+
     func close() {
         guard let panel else { return }
         panel.childWindows?.forEach { $0.close() }
@@ -113,12 +130,22 @@ final class ScreenshotEditor {
             guard let panel, let source, let image = canvas?.renderedImage() else { return }
             PinnedScreenshotView.pin(image, original: source.image, frame: panel.frame)
             close()
+        case .save:
+            guard let panel, let image = canvas?.renderedImage() else { return }
+            ScreenshotSaver.save(image, size: panel.frame.size, from: panel) { [weak self] in
+                // A new capture may have replaced this one while the save panel was open.
+                if self?.panel === panel { self?.close() }
+            }
+        case .copyText:
+            copyText()
         case .translate:
             translate()
         case .close:
             close()
         case let .select(tool):
             toolbar?.select(tool)
+        case let .resize(change):
+            toolbar?.resize(by: change)
         }
     }
 }
@@ -181,6 +208,7 @@ private final class ScreenshotToolbar: NSVisualEffectView {
         let actions: [(SFSymbol, String, ScreenshotCanvasView.Command)] = [
             (.characterBubble, NSLocalizedString("menubar.screenshot_translate", comment: "") + " (T)", .translate),
             (.pin, NSLocalizedString("screenshot.editor.pin", comment: "") + " (P)", .pin),
+            (.squareAndArrowDown, NSLocalizedString("screenshot.editor.save", comment: "") + " (S)", .save),
             (.xmark, NSLocalizedString("screenshot.editor.close", comment: "") + " (Esc)", .close),
             (.docOnDoc, NSLocalizedString("screenshot.editor.copy", comment: "") + " (↩)", .copy),
         ]
@@ -190,8 +218,16 @@ private final class ScreenshotToolbar: NSVisualEffectView {
             return button
         }
 
-        let groups = [toolButtons, colorButtons, [undoButton], actionButtons].map { buttons in
-            let group = NSStackView(views: buttons)
+        textButton.clickBlock = { _ in perform(.copyText) }
+        sizeSlider.target = self
+        sizeSlider.action = #selector(applySize)
+        sizeSlider.doubleValue = canvas.lineWidth
+
+        let controls: [[NSView]] = [
+            toolButtons, colorButtons, [sizePreview, sizeSlider], [undoButton], [textButton] + actionButtons,
+        ]
+        let groups = controls.map { views in
+            let group = NSStackView(views: views)
             group.spacing = 4
             return group
         }
@@ -208,9 +244,11 @@ private final class ScreenshotToolbar: NSVisualEffectView {
         ])
 
         canvas.onAnnotationsChange = { [weak self] in self?.updateUndo() }
+        canvas.onTextSelectionModeChange = { [weak self] in self?.updateMode() }
         select(canvas.tool)
         select(Self.colors[0])
         updateUndo()
+        applySize()
     }
 
     @available(*, unavailable)
@@ -222,7 +260,12 @@ private final class ScreenshotToolbar: NSVisualEffectView {
         guard let canvas else { return }
         canvas.tool = tool
         canvas.window?.invalidateCursorRects(for: canvas)
-        for (index, button) in toolButtons.enumerated() { button.isChosen = index == tool.rawValue }
+        updateMode()
+    }
+
+    func resize(by change: CGFloat) {
+        sizeSlider.doubleValue += change
+        applySize()
     }
 
     // MARK: Private
@@ -236,6 +279,37 @@ private final class ScreenshotToolbar: NSVisualEffectView {
         symbol: .arrowUturnBackward, toolTip: NSLocalizedString("screenshot.editor.undo", comment: "") + " (⌘Z)"
     )
 
+    private let textButton = ScreenshotToolbarButton(symbol: .textViewfinder, toolTip: "")
+    private let sizePreview = NSImageView()
+    private let sizeSlider = ScreenshotSizeSlider()
+
+    /// Sets the line width and font size, and shows the line width as a dot.
+    @objc
+    private func applySize() {
+        guard let canvas else { return }
+        let width = CGFloat(sizeSlider.doubleValue.rounded())
+        canvas.lineWidth = width
+        sizePreview.image = NSImage(size: CGSize(width: 14, height: 14), flipped: false) { rect in
+            NSColor.labelColor.setFill()
+            NSBezierPath(ovalIn: rect.insetBy(dx: (rect.width - width) / 2, dy: (rect.height - width) / 2)).fill()
+            return true
+        }
+    }
+
+    /// Highlights either the annotation tool or text selection.
+    private func updateMode() {
+        guard let canvas else { return }
+        let isSelectingText = canvas.textOverlay != nil
+        for (index, button) in toolButtons.enumerated() {
+            button.isChosen = !isSelectingText && index == canvas.tool.rawValue
+        }
+        textButton.isChosen = isSelectingText
+        let title = isSelectingText
+            ? NSLocalizedString("screenshot.editor.copy_text", comment: "")
+            : NSLocalizedString("screenshot.editor.select_text", comment: "")
+        textButton.toolTip = title + " (C)"
+    }
+
     private func select(_ color: NSColor) {
         canvas?.color = color
         for (index, button) in colorButtons.enumerated() { button.isChosen = Self.colors[index] == color }
@@ -244,6 +318,28 @@ private final class ScreenshotToolbar: NSVisualEffectView {
     private func updateUndo() {
         undoButton.isEnabled = canvas?.annotations.isEmpty == false
     }
+}
+
+// MARK: - ScreenshotSizeSlider
+
+private final class ScreenshotSizeSlider: NSSlider {
+    // MARK: Lifecycle
+
+    init() {
+        super.init(frame: .zero)
+        minValue = ScreenshotAnnotation.lineWidths.lowerBound
+        maxValue = ScreenshotAnnotation.lineWidths.upperBound
+        controlSize = .small
+        toolTip = NSLocalizedString("screenshot.editor.size", comment: "") + " (− / +)"
+        widthAnchor.constraint(equalToConstant: 72).isActive = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    // MARK: Internal
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
 // MARK: - ScreenshotToolbarButton
@@ -311,12 +407,96 @@ extension ScreenshotTool {
     }
 }
 
-extension NSPasteboard {
-    /// Offers PNG and TIFF, keeping the on-screen size of Retina captures.
-    func setScreenshot(_ image: CGImage, size: CGSize) -> Bool {
+// MARK: - ScreenshotSaver
+
+/// Saves a screenshot as PNG at a place the user picks.
+@MainActor
+enum ScreenshotSaver {
+    // MARK: Internal
+
+    /// - Parameter onSave: Runs after the file is written, not when the user cancels.
+    static func save(_ image: CGImage, size: CGSize, from window: NSWindow, onSave: @escaping () -> () = {}) {
+        if let savePanel {
+            savePanel.makeKeyAndOrderFront(nil)
+            return
+        }
+        let savePanel = NSSavePanel()
+        savePanel.allowedContentTypes = [.png]
+        savePanel.canCreateDirectories = true
+        savePanel.nameFieldStringValue = "Easydict_\(String.fileTimestampFormatter().string(from: .now)).png"
+        self.savePanel = savePanel
+
+        // The editor sits above menus, so it would cover the save panel.
+        let windows = [window] + (window.childWindows ?? [])
+        let levels = windows.map(\.level)
+        windows.forEach { $0.level = .floating }
+        savePanel.level = .modalPanel
+
+        let previousApp = NSWorkspace.shared.frontmostApplication
+        NSApp.activate(ignoringOtherApps: true)
+        savePanel.begin { response in
+            self.savePanel = nil
+            for (window, level) in zip(windows, levels) { window.level = level }
+            let returnsFocus = previousApp.map { $0 != .current && $0.activate(options: []) } ?? false
+            if response == .OK, let url = savePanel.url {
+                do {
+                    try NSBitmapImageRep.screenshot(image, size: size).pngData().write(to: url, options: .atomic)
+                    onSave()
+                    return
+                } catch {
+                    logError("Save screenshot failed: \(error)")
+                    AppToast.banner(error.localizedDescription, kind: .error, on: window.screen)
+                }
+            }
+            focus(window, afterDeactivation: returnsFocus)
+        }
+    }
+
+    /// A new capture would cover an open save panel.
+    static func cancel() {
+        savePanel?.cancel(nil)
+    }
+
+    // MARK: Private
+
+    private static var savePanel: NSSavePanel?
+    private static var focusReturn: AnyCancellable?
+
+    /// Easydict takes the key window away when it deactivates, so the screenshot gets it back afterwards.
+    private static func focus(_ window: NSWindow, afterDeactivation: Bool) {
+        guard afterDeactivation, NSApp.isActive else {
+            if window.isVisible { window.makeKeyAndOrderFront(nil) }
+            return
+        }
+        // The key window changes right after this notification, so wait for the next run loop pass.
+        focusReturn = NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)
+            .first()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak window] _ in
+                if let window, window.isVisible { window.makeKeyAndOrderFront(nil) }
+            }
+    }
+}
+
+extension NSBitmapImageRep {
+    /// Keeps the on-screen size of Retina captures.
+    fileprivate static func screenshot(_ image: CGImage, size: CGSize) -> NSBitmapImageRep {
         let bitmap = NSBitmapImageRep(cgImage: image)
         bitmap.size = size
-        guard let png = bitmap.representation(using: .png, properties: [:]),
+        return bitmap
+    }
+
+    fileprivate func pngData() throws -> Data {
+        guard let data = representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
+        return data
+    }
+}
+
+extension NSPasteboard {
+    /// Offers PNG and TIFF.
+    func setScreenshot(_ image: CGImage, size: CGSize) -> Bool {
+        let bitmap = NSBitmapImageRep.screenshot(image, size: size)
+        guard let png = try? bitmap.pngData(),
               let tiff = bitmap.tiffRepresentation
         else { return false }
         let item = NSPasteboardItem()

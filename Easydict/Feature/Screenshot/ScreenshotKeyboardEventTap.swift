@@ -7,6 +7,9 @@
 //
 
 import AppKit
+import Carbon
+
+// MARK: - ScreenshotKeyboardEventTap
 
 /// Isolates screenshot input without making the overlay a key window.
 /// All state belongs to the main run loop. Consumed keys are drained through
@@ -158,4 +161,71 @@ final class ScreenshotKeyboardEventTap {
         eventTap = nil
         runLoopSource = nil
     }
+}
+
+// MARK: - ScreenshotEscapeHotKey
+
+/// Lets Esc cancel a capture when the event tap is unavailable, since a hot key needs no permission.
+/// Magnet cannot register a key without modifiers, so this uses Carbon directly.
+final class ScreenshotEscapeHotKey {
+    // MARK: Lifecycle
+
+    deinit {
+        stop()
+    }
+
+    // MARK: Internal
+
+    @discardableResult
+    func start(onPress: @escaping () -> ()) -> Bool {
+        stop()
+        self.onPress = onPress
+
+        // The newest handler runs first, so Magnet never sees this hot key.
+        var eventType = EventTypeSpec(
+            eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed)
+        )
+        let callback: EventHandlerUPP = { _, event, userData in
+            var id = EventHotKeyID()
+            let status = GetEventParameter(
+                event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+                nil, MemoryLayout<EventHotKeyID>.size, nil, &id
+            )
+            guard status == noErr, id.signature == ScreenshotEscapeHotKey.signature, let userData else {
+                return OSStatus(eventNotHandledErr)
+            }
+            let hotKey = Unmanaged<ScreenshotEscapeHotKey>.fromOpaque(userData).takeUnretainedValue()
+            // The handler must not be removed while it is running.
+            DispatchQueue.main.async { [weak hotKey] in hotKey?.onPress?() }
+            return noErr
+        }
+        let target = GetEventDispatcherTarget()
+        let userData = Unmanaged.passUnretained(self).toOpaque()
+        guard InstallEventHandler(target, callback, 1, &eventType, userData, &handler) == noErr,
+              RegisterEventHotKey(
+                  UInt32(kVK_Escape), 0, EventHotKeyID(signature: Self.signature, id: 1), target, 0, &hotKey
+              ) == noErr
+        else {
+            stop()
+            return false
+        }
+        return true
+    }
+
+    func stop() {
+        if let hotKey { UnregisterEventHotKey(hotKey) }
+        if let handler { RemoveEventHandler(handler) }
+        hotKey = nil
+        handler = nil
+        onPress = nil
+    }
+
+    // MARK: Private
+
+    /// "EzEs"
+    private static let signature: OSType = 0x457A_4573
+
+    private var hotKey: EventHotKeyRef?
+    private var handler: EventHandlerRef?
+    private var onPress: (() -> ())?
 }

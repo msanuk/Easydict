@@ -47,6 +47,7 @@ class Screenshot {
             return
         }
 
+        ScreenshotSaver.cancel()
         ScreenshotEditor.shared.close()
         isTakingScreenshot = true
         self.savesDiagnostic = savesDiagnostic
@@ -71,6 +72,7 @@ class Screenshot {
 
     var eventMonitor: Any?
     let keyboardEventTap = ScreenshotKeyboardEventTap()
+    let escapeHotKey = ScreenshotEscapeHotKey()
     var isKeyboardAvailable = true
     private(set) var captureSessionID: UUID?
 

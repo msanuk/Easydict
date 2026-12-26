@@ -31,10 +31,14 @@ struct ScreenshotAnnotation {
         case text(String, CGRect)
     }
 
-    static let font = NSFont.boldSystemFont(ofSize: 16)
+    static let lineWidths: ClosedRange<CGFloat> = 1 ... 12
 
     let shape: Shape
     let color: NSColor
+    /// Also sets the size of text, so both share one control.
+    let lineWidth: CGFloat
+
+    static func font(for lineWidth: CGFloat) -> NSFont { .boldSystemFont(ofSize: 10 + 2 * lineWidth) }
 
     /// Draws into the current graphics context, so the screen and exported image match.
     func draw() {
@@ -51,14 +55,15 @@ struct ScreenshotAnnotation {
             points.dropFirst().forEach { path.line(to: $0) }
             stroke(path)
         case let .text(string, rect):
-            (string as NSString).draw(in: rect, withAttributes: [.font: Self.font, .foregroundColor: color])
+            let font = Self.font(for: lineWidth)
+            (string as NSString).draw(in: rect, withAttributes: [.font: font, .foregroundColor: color])
         }
     }
 
     // MARK: Private
 
     private func stroke(_ path: NSBezierPath) {
-        path.lineWidth = 3
+        path.lineWidth = lineWidth
         path.lineCapStyle = .round
         path.lineJoinStyle = .round
         path.stroke()
@@ -68,7 +73,7 @@ struct ScreenshotAnnotation {
         let length = hypot(end.x - start.x, end.y - start.y)
         guard length > 0 else { return }
         let angle = atan2(end.y - start.y, end.x - start.x)
-        let headLength = min(16, length)
+        let headLength = min(10 + 2 * lineWidth, length)
         func point(_ distance: CGFloat, _ offset: CGFloat) -> CGPoint {
             CGPoint(
                 x: end.x - distance * cos(angle) - offset * sin(angle),
@@ -111,19 +116,45 @@ final class ScreenshotCanvasView: NSView, NSTextFieldDelegate {
 
     enum Command {
         case copy
+        /// Starts selecting text, then copies it.
+        case copyText
         case pin
+        case save
         case translate
         case close
         case select(ScreenshotTool)
+        case resize(by: CGFloat)
     }
 
     override var acceptsFirstResponder: Bool { true }
 
     var onCommand: ((Command) -> ())?
     var onAnnotationsChange: (() -> ())?
+    var onTextSelectionModeChange: (() -> ())?
 
-    var tool = ScreenshotTool.rectangle { didSet { commitText() } }
+    var tool = ScreenshotTool.rectangle {
+        didSet {
+            commitText()
+            endSelectingText()
+        }
+    }
+
     var color = NSColor.systemRed { didSet { textField?.textColor = color } }
+    var lineWidth: CGFloat = 3 {
+        didSet {
+            guard let textField else { return }
+            textField.font = ScreenshotAnnotation.font(for: lineWidth)
+            fit(textField)
+        }
+    }
+
+    /// Present while text in the image can be selected instead of annotating.
+    private(set) var textOverlay: ScreenshotTextOverlay? {
+        didSet {
+            window?.invalidateCursorRects(for: self)
+            onTextSelectionModeChange?()
+        }
+    }
 
     private(set) var annotations: [ScreenshotAnnotation] = [] {
         didSet {
@@ -141,10 +172,15 @@ final class ScreenshotCanvasView: NSView, NSTextFieldDelegate {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func resetCursorRects() {
-        addCursorRect(bounds, cursor: tool == .text ? .iBeam : .crosshair)
+        let cursor: NSCursor = tool == .text ? .iBeam : .crosshair
+        addCursorRect(bounds, cursor: textOverlay == nil ? cursor : .arrow)
     }
 
     override func mouseDown(with event: NSEvent) {
+        if let textOverlay {
+            textOverlay.clearSelection()
+            return
+        }
         let point = location(of: event)
         if textField != nil {
             commitText()
@@ -177,7 +213,7 @@ final class ScreenshotCanvasView: NSView, NSTextFieldDelegate {
         }
         // Ignore the jitter of a plain click.
         guard draft != nil || hypot(point.x - start.x, point.y - start.y) > 3 else { return }
-        draft = ScreenshotAnnotation(shape: shape, color: color)
+        draft = ScreenshotAnnotation(shape: shape, color: color, lineWidth: lineWidth)
         needsDisplay = true
     }
 
@@ -189,11 +225,22 @@ final class ScreenshotCanvasView: NSView, NSTextFieldDelegate {
     }
 
     override func rightMouseDown(with event: NSEvent) {
-        onCommand?(.close)
+        guard textOverlay?.hasSelection == true else {
+            onCommand?(.close)
+            return
+        }
+        let menu = NSMenu()
+        menu.addItem(
+            withTitle: NSLocalizedString("screenshot.editor.copy_text", comment: ""),
+            action: #selector(copyText), keyEquivalent: "c"
+        ).target = self
+        NSMenu.popUpContextMenu(menu, with: event, for: self)
     }
 
     override func keyDown(with event: NSEvent) {
         switch Int(event.keyCode) {
+        case kVK_Escape where textOverlay != nil:
+            endSelectingText()
         case kVK_Escape:
             onCommand?(.close)
         case kVK_ANSI_KeypadEnter, kVK_Return:
@@ -207,8 +254,12 @@ final class ScreenshotCanvasView: NSView, NSTextFieldDelegate {
             case kVK_ANSI_4: onCommand?(.select(.text))
             default:
                 switch event.shortcutCharacter {
+                case "c": onCommand?(.copyText)
                 case "p": onCommand?(.pin)
+                case "s": onCommand?(.save)
                 case "t": onCommand?(.translate)
+                case "-": onCommand?(.resize(by: -1))
+                case "+", "=": onCommand?(.resize(by: 1))
                 default: break
                 }
             }
@@ -217,11 +268,12 @@ final class ScreenshotCanvasView: NSView, NSTextFieldDelegate {
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         // While typing, standard editing shortcuts belong to the text field.
-        guard textField == nil,
-              event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command
+        guard event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
+              textField == nil || event.shortcutCharacter == "s"
         else { return super.performKeyEquivalent(with: event) }
         switch event.shortcutCharacter {
-        case "c": onCommand?(.copy)
+        case "s": onCommand?(.save)
+        case "c": onCommand?(textOverlay == nil ? .copy : .copyText)
         case "z": undo()
         default: return super.performKeyEquivalent(with: event)
         }
@@ -244,6 +296,21 @@ final class ScreenshotCanvasView: NSView, NSTextFieldDelegate {
         annotations.forEach { $0.draw() }
         NSGraphicsContext.restoreGraphicsState()
         return context.makeImage()
+    }
+
+    func beginSelectingText() {
+        commitText()
+        guard textOverlay == nil else { return }
+        let overlay = ScreenshotTextOverlay(image: image, frame: bounds) { [weak self] in self?.endSelectingText() }
+        addSubview(overlay)
+        textOverlay = overlay
+    }
+
+    func endSelectingText() {
+        guard let overlay = textOverlay else { return }
+        overlay.removeFromSuperview()
+        textOverlay = nil
+        window?.makeFirstResponder(self)
     }
 
     func undo() {
@@ -277,6 +344,11 @@ final class ScreenshotCanvasView: NSView, NSTextFieldDelegate {
     private var dragPoints: [CGPoint] = []
     private var textField: NSTextField?
 
+    @objc
+    private func copyText() {
+        onCommand?(.copyText)
+    }
+
     private func location(of event: NSEvent) -> CGPoint {
         let point = convert(event.locationInWindow, from: nil)
         return CGPoint(x: min(max(point.x, 0), bounds.width), y: min(max(point.y, 0), bounds.height))
@@ -287,7 +359,7 @@ final class ScreenshotCanvasView: NSView, NSTextFieldDelegate {
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.font = ScreenshotAnnotation.font
+        field.font = ScreenshotAnnotation.font(for: lineWidth)
         field.textColor = color
         field.cell?.isScrollable = true
         field.cell?.wraps = false
@@ -305,8 +377,12 @@ final class ScreenshotCanvasView: NSView, NSTextFieldDelegate {
 
     /// Grows with its content, moving back inside the image near an edge.
     private func fit(_ field: NSTextField) {
-        let textWidth = (field.stringValue as NSString).size(withAttributes: [.font: ScreenshotAnnotation.font]).width
+        let font = ScreenshotAnnotation.font(for: lineWidth)
+        let textWidth = (field.stringValue as NSString).size(withAttributes: [.font: font]).width
         var frame = field.frame
+        let height = field.intrinsicContentSize.height
+        frame.origin.y -= (height - frame.height) / 2
+        frame.size.height = height
         frame.size.width = min(max(ceil(textWidth) + 8, 48), bounds.width)
         frame.origin.x = max(0, min(frame.minX, bounds.width - frame.width))
         frame.origin.y = max(0, min(frame.minY, bounds.height - frame.height))
@@ -323,7 +399,7 @@ final class ScreenshotCanvasView: NSView, NSTextFieldDelegate {
         // Text wider than the image wraps downwards instead of being cut.
         let height = ceil((string as NSString).boundingRect(
             with: CGSize(width: rect.width, height: .greatestFiniteMagnitude),
-            options: .usesLineFragmentOrigin, attributes: [.font: ScreenshotAnnotation.font]
+            options: .usesLineFragmentOrigin, attributes: [.font: ScreenshotAnnotation.font(for: lineWidth)]
         ).height)
         if height > rect.height {
             rect.origin.y = max(0, rect.maxY - height)
@@ -331,7 +407,7 @@ final class ScreenshotCanvasView: NSView, NSTextFieldDelegate {
         }
         endText()
         if !string.isEmpty {
-            annotations.append(ScreenshotAnnotation(shape: .text(string, rect), color: color))
+            annotations.append(ScreenshotAnnotation(shape: .text(string, rect), color: color, lineWidth: lineWidth))
         }
     }
 

@@ -429,6 +429,7 @@
 		C5E1A2262F10000100000001 /* ScreenshotEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5E1A2262F10000200000001 /* ScreenshotEditor.swift */; };
 		C5E1A2262F10000100000002 /* ScreenshotCanvasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5E1A2262F10000200000002 /* ScreenshotCanvasView.swift */; };
 		C5E1A2262F10000100000003 /* PinnedScreenshotView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5E1A2262F10000200000003 /* PinnedScreenshotView.swift */; };
+		C5E1A2262F10000100000004 /* ScreenshotTextOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5E1A2262F10000200000004 /* ScreenshotTextOverlay.swift */; };
 		A73120261023000000000001 /* LocalizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A73120261023000000000002 /* LocalizationTests.swift */; };
 		A73120261025000000000003 /* AppLanguageModifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = A73120261025000000000004 /* AppLanguageModifier.swift */; };
 		A73120261027000000000001 /* TranslationResultLabel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A73120261027000000000002 /* TranslationResultLabel.swift */; };
@@ -1067,6 +1068,7 @@
 		C5E1A2262F10000200000001 /* ScreenshotEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotEditor.swift; sourceTree = "<group>"; };
 		C5E1A2262F10000200000002 /* ScreenshotCanvasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotCanvasView.swift; sourceTree = "<group>"; };
 		C5E1A2262F10000200000003 /* PinnedScreenshotView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PinnedScreenshotView.swift; sourceTree = "<group>"; };
+		C5E1A2262F10000200000004 /* ScreenshotTextOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotTextOverlay.swift; sourceTree = "<group>"; };
 		A73120261023000000000002 /* LocalizationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizationTests.swift; sourceTree = "<group>"; };
 		A73120261025000000000004 /* AppLanguageModifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLanguageModifier.swift; sourceTree = "<group>"; };
 		A73120261027000000000002 /* TranslationResultLabel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslationResultLabel.swift; sourceTree = "<group>"; };
@@ -1451,6 +1453,7 @@
 				C5E1A2262F10000200000001 /* ScreenshotEditor.swift */,
 				C5E1A2262F10000200000002 /* ScreenshotCanvasView.swift */,
 				C5E1A2262F10000200000003 /* PinnedScreenshotView.swift */,
+				C5E1A2262F10000200000004 /* ScreenshotTextOverlay.swift */,
 				03D9D6FE2D8C186F009E0CEC /* NSScreen+Screenshot.swift */,
 				03D9D6FA2D8C0D38009E0CEC /* Screenshot+EventMonitor.swift */,
 				03CF2F742D87CF68006DC7E1 /* Screenshot+UserDefaults.swift */,
@@ -3809,6 +3812,7 @@
 				C5E1A2262F10000100000001 /* ScreenshotEditor.swift in Sources */,
 				C5E1A2262F10000100000002 /* ScreenshotCanvasView.swift in Sources */,
 				C5E1A2262F10000100000003 /* PinnedScreenshotView.swift in Sources */,
+				C5E1A2262F10000100000004 /* ScreenshotTextOverlay.swift in Sources */,
 				033821292F0EB9560087A361 /* AppBundleIDs.swift in Sources */,
 				CB8C42FF2C441B74004EC86F /* BaiduApiTranslate.swift in Sources */,
 				03926A732CCD3A8500511C01 /* ServiceConfigurationKey.swift in Sources */,
