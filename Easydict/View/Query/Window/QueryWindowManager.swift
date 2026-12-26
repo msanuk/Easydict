@@ -39,6 +39,7 @@ final class QueryWindowManager {
         case translate
         case copy
         case preview
+        case annotate
     }
 
     static let shared = QueryWindowManager()
@@ -158,15 +159,24 @@ final class QueryWindowManager {
     }
 
     func selectTextTranslate() {
+        if ScreenshotEditor.shared.isActive {
+            ScreenshotEditor.shared.translate()
+            return
+        }
         rememberApplication()
         selection.queryShortcut()
     }
 
     func capture(_ action: CaptureAction) {
+        // The translation shortcuts apply to the screenshot being annotated.
+        if action == .translate, ScreenshotEditor.shared.isActive {
+            ScreenshotEditor.shared.translate()
+            return
+        }
         if action == .translate, let window = floatingWindow { dismissIfUnpinned(window) }
         rememberApplication()
         guard !Screenshot.shared.isTakingScreenshot else { return }
-        Screenshot.shared.startCapture { [weak self] image, screen, point in
+        Screenshot.shared.startCapture(savesDiagnostic: action != .annotate) { [weak self] image, screen, point in
             guard let self, let image else { return }
             switch action {
             case .translate:
@@ -181,8 +191,21 @@ final class QueryWindowManager {
                         logError("Failed to preview OCR: \(error)")
                     }
                 }
+            case .annotate:
+                guard let screen else { return }
+                // A drag can end on another display, but the capture stops at this one's edge.
+                let rect = Screenshot.shared.lastScreenshotRect
+                    .intersection(CGRect(origin: .zero, size: screen.frame.size))
+                ScreenshotEditor.shared.show(image, screen: screen, rect: rect, anchor: point)
             }
         }
+    }
+
+    /// Translates an existing capture exactly like the screenshot translation shortcut.
+    func translateScreenshot(_ image: NSImage, screen: NSScreen, point: CGPoint) {
+        if let window = floatingWindow { dismissIfUnpinned(window) }
+        rememberApplication()
+        showImage(image, action: .ocrQuery, screen: screen, point: point)
     }
 
     func pasteboardTranslate(_ type: QueryWindowType) {

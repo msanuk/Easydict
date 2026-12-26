@@ -231,6 +231,12 @@ extension EventMonitor {
     }
 
     private func handleMonitorEvent(_ event: NSEvent, scope: EventScope) {
+        // Drawing on or moving a screenshot is not a text selection gesture.
+        if event.window is ScreenshotPanel {
+            // Keep the pointer's display current for a translation started from the screenshot.
+            if [.leftMouseUp, .rightMouseDown].contains(event.type) { onPointerLocation?(NSEvent.mouseLocation) }
+            return
+        }
         let eventStart = BuildConfig.isDebug ? CFAbsoluteTimeGetCurrent() : nil
         defer {
             if let eventStart {

@@ -426,6 +426,9 @@
 		A3963A91D1E14EA7A29881E1 /* GitHubCopilotServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2BDD519F8FC435085E73F8F /* GitHubCopilotServiceTests.swift */; };
 		A5D1E5B60000000000000001 /* DeepLServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D1E5B50000000000000001 /* DeepLServiceTests.swift */; };
 		A6F40A102F00000100000001 /* ScreenshotKeyboardEventTap.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6F40A102F00000100000002 /* ScreenshotKeyboardEventTap.swift */; };
+		C5E1A2262F10000100000001 /* ScreenshotEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5E1A2262F10000200000001 /* ScreenshotEditor.swift */; };
+		C5E1A2262F10000100000002 /* ScreenshotCanvasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5E1A2262F10000200000002 /* ScreenshotCanvasView.swift */; };
+		C5E1A2262F10000100000003 /* PinnedScreenshotView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5E1A2262F10000200000003 /* PinnedScreenshotView.swift */; };
 		A73120261023000000000001 /* LocalizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A73120261023000000000002 /* LocalizationTests.swift */; };
 		A73120261025000000000003 /* AppLanguageModifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = A73120261025000000000004 /* AppLanguageModifier.swift */; };
 		A73120261027000000000001 /* TranslationResultLabel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A73120261027000000000002 /* TranslationResultLabel.swift */; };
@@ -1061,6 +1064,9 @@
 		A5D1E5B50000000000000001 /* DeepLServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeepLServiceTests.swift; sourceTree = "<group>"; };
 		A67B6FD5612C0AE81DBF4EAD /* LanguageButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguageButton.swift; sourceTree = "<group>"; };
 		A6F40A102F00000100000002 /* ScreenshotKeyboardEventTap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotKeyboardEventTap.swift; sourceTree = "<group>"; };
+		C5E1A2262F10000200000001 /* ScreenshotEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotEditor.swift; sourceTree = "<group>"; };
+		C5E1A2262F10000200000002 /* ScreenshotCanvasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotCanvasView.swift; sourceTree = "<group>"; };
+		C5E1A2262F10000200000003 /* PinnedScreenshotView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PinnedScreenshotView.swift; sourceTree = "<group>"; };
 		A73120261023000000000002 /* LocalizationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizationTests.swift; sourceTree = "<group>"; };
 		A73120261025000000000004 /* AppLanguageModifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLanguageModifier.swift; sourceTree = "<group>"; };
 		A73120261027000000000002 /* TranslationResultLabel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslationResultLabel.swift; sourceTree = "<group>"; };
@@ -1442,6 +1448,9 @@
 				03D9D6F62D8AB0C8009E0CEC /* ScreenshotState.swift */,
 				03675A2B2D7FE598004E780A /* ScreenshotOverlayView.swift */,
 				A6F40A102F00000100000002 /* ScreenshotKeyboardEventTap.swift */,
+				C5E1A2262F10000200000001 /* ScreenshotEditor.swift */,
+				C5E1A2262F10000200000002 /* ScreenshotCanvasView.swift */,
+				C5E1A2262F10000200000003 /* PinnedScreenshotView.swift */,
 				03D9D6FE2D8C186F009E0CEC /* NSScreen+Screenshot.swift */,
 				03D9D6FA2D8C0D38009E0CEC /* Screenshot+EventMonitor.swift */,
 				03CF2F742D87CF68006DC7E1 /* Screenshot+UserDefaults.swift */,
@@ -3797,6 +3806,9 @@
 				0364636A2CB62B8900D0D6CC /* AppleService.swift in Sources */,
 				03D9D6FB2D8C0D38009E0CEC /* Screenshot+EventMonitor.swift in Sources */,
 				A6F40A102F00000100000001 /* ScreenshotKeyboardEventTap.swift in Sources */,
+				C5E1A2262F10000100000001 /* ScreenshotEditor.swift in Sources */,
+				C5E1A2262F10000100000002 /* ScreenshotCanvasView.swift in Sources */,
+				C5E1A2262F10000100000003 /* PinnedScreenshotView.swift in Sources */,
 				033821292F0EB9560087A361 /* AppBundleIDs.swift in Sources */,
 				CB8C42FF2C441B74004EC86F /* BaiduApiTranslate.swift in Sources */,
 				03926A732CCD3A8500511C01 /* ServiceConfigurationKey.swift in Sources */,

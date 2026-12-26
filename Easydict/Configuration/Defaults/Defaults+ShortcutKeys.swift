@@ -17,6 +17,7 @@ extension Defaults.Keys {
         "EZToggleAutoSelectTextShortcutKey_keyHolder"
     )
     static let snipShortcut = Key<KeyCombo?>("EZSnipShortcutKey_keyHolder")
+    static let screenshotAnnotateShortcut = Key<KeyCombo?>("EZScreenshotAnnotateShortcutKey_keyHolder")
     static let inputShortcut = Key<KeyCombo?>("EZInputShortcutKey_keyHolder")
     // Note: This key value is not suitable for renaming, because it is used in old versions.
     static let silentScreenshotOCRShortcut = Key<KeyCombo?>("EZScreenshotOCRShortcutKey_keyHolder")

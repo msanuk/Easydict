@@ -25,6 +25,7 @@ public enum ShortcutAction: String, Identifiable, CaseIterable {
     case polishAndReplace
     case translateAndReplace
     case silentScreenshotOCR
+    case screenshotAnnotate
 
     // OCR specific shortcuts
     case screenshotOCR
@@ -66,6 +67,7 @@ extension ShortcutAction {
         .polishAndReplace,
         .translateAndReplace,
         .silentScreenshotOCR,
+        .screenshotAnnotate,
         .screenshotOCR,
         .pasteboardOCR,
         .showOCRWindow,
@@ -160,6 +162,12 @@ extension ShortcutAction {
                 icon: .cameraMeteringSpot,
                 defaultsKey: .silentScreenshotOCRShortcut,
                 action: { QueryWindowManager.shared.capture(.copy) }
+            ),
+            .screenshotAnnotate: .init(
+                title: "menubar.screenshot_annotate",
+                icon: .pencilAndOutline,
+                defaultsKey: .screenshotAnnotateShortcut,
+                action: { QueryWindowManager.shared.capture(.annotate) }
             ),
             .pasteboardTranslate: .init(
                 title: "menubar.pasteboard_translate",

@@ -214,6 +214,8 @@ final class ScreenshotOverlayHostingView<Content: View>: NSHostingView<Content> 
     override func mouseMoved(with event: NSEvent) {
         onMouseMoved?()
         super.mouseMoved(with: event)
+        // Cursor rects only work in a key window, which this overlay never is.
+        NSCursor.crosshair.set()
     }
 
     /// Registers a crosshair cursor for the entire overlay area.

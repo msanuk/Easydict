@@ -26,6 +26,9 @@ extension ShortcutManager {
         Defaults[.silentScreenshotOCRShortcut] = KeyCombo(
             key: .s, cocoaModifiers: [.option, .shift]
         )
+        Defaults[.screenshotAnnotateShortcut] = KeyCombo(
+            key: .a, cocoaModifiers: [.option, .shift]
+        )
     }
 
     private func setDefaultAppShortcutKeys() {

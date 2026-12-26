@@ -38,6 +38,7 @@ struct MenuItemView: View {
 
             screenshotItem.keyboardShortcut(.snipTranslate)
             silentScreenshotOCRItem.keyboardShortcut(.silentScreenshotOCR)
+            screenshotAnnotateItem.keyboardShortcut(.screenshotAnnotate)
 
             if showOCRMenuItems {
                 screenshotOCRItem
@@ -125,6 +126,10 @@ struct MenuItemView: View {
 
     @ViewBuilder private var silentScreenshotOCRItem: some View {
         menuItem(for: .silentScreenshotOCR)
+    }
+
+    @ViewBuilder private var screenshotAnnotateItem: some View {
+        menuItem(for: .screenshotAnnotate)
     }
 
     @ViewBuilder private var screenshotOCRItem: some View {

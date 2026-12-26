@@ -19,7 +19,12 @@ class Screenshot {
 
     public private(set) var isTakingScreenshot = false
 
-    public func startCapture(completion: @escaping (NSImage?, NSScreen?, CGPoint) -> ()) {
+    /// - Parameter savesDiagnostic: Whether to keep the capture among the recent diagnostic images on disk.
+    @MainActor
+    public func startCapture(
+        savesDiagnostic: Bool = true,
+        completion: @escaping (NSImage?, NSScreen?, CGPoint) -> ()
+    ) {
         if isTakingScreenshot {
             completion(nil, nil, .zero)
             return
@@ -42,11 +47,21 @@ class Screenshot {
             return
         }
 
+        ScreenshotEditor.shared.close()
         isTakingScreenshot = true
+        self.savesDiagnostic = savesDiagnostic
         captureSessionID = UUID()
+        BackgroundCursor.isEnabled = true
         pushCrosshairCursor()
         setupEventMonitor()
         showOverlayWindow(completion: completion)
+        // The window server ignores the cursor until the overlay is on screen under the pointer.
+        for delay in [0.05, 0.15, 0.3] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, captureSessionID] in
+                guard let self, self.captureSessionID == captureSessionID else { return }
+                updateCrosshairCursor()
+            }
+        }
     }
 
     // MARK: Internal
@@ -112,6 +127,8 @@ class Screenshot {
     /// The completion handler passed from startCapture.
     private var captureCompletionHandler: ((NSImage?, NSScreen?, CGPoint) -> ())?
 
+    private var savesDiagnostic = true
+
     /// Tracks whether the crosshair cursor is currently pushed onto the cursor stack.
     private var hasPushedCrosshairCursor = false
 
@@ -125,13 +142,15 @@ class Screenshot {
         let completion = captureCompletionHandler
         captureCompletionHandler = nil
         hideAllOverlayWindows()
+        NSCursor.arrow.set()
+        BackgroundCursor.isEnabled = false
         removeEventMonitor()
         overlayViewStates.removeAll()
 
         // Result windows may activate the app; no old capture cleanup runs after them.
         completion?(image, screen, anchor)
 
-        if let cgImage = image?.toCGImage(), let imageSize = image?.size {
+        if savesDiagnostic, let cgImage = image?.toCGImage(), let imageSize = image?.size {
             let directory = AppPathManager.current.ocrImageDirectory
             Self.diagnosticSaveQueue.async {
                 let copy = NSImage(cgImage: cgImage, size: imageSize)
@@ -249,6 +268,39 @@ extension Screenshot {
         } catch {
             logError("Failed to prune diagnostic screenshots: \(error)")
         }
+    }
+}
+
+// MARK: - BackgroundCursor
+
+/// Lets Easydict change the pointer while another app stays frontmost.
+///
+/// AppKit ignores `NSCursor` in a background app and offers no public alternative. If a future
+/// system removes these window server functions, the pointer stays an arrow.
+enum BackgroundCursor {
+    // MARK: Internal
+
+    static var isEnabled = false {
+        didSet {
+            guard isEnabled != oldValue, let mainConnection, let setProperty else { return }
+            let connection = mainConnection()
+            let value: CFBoolean = isEnabled ? kCFBooleanTrue : kCFBooleanFalse
+            _ = setProperty(connection, connection, "SetsCursorInBackground" as CFString, value)
+        }
+    }
+
+    // MARK: Private
+
+    private typealias MainConnection = @convention(c) () -> Int32
+    private typealias SetProperty = @convention(c) (Int32, Int32, CFString, CFTypeRef) -> Int32
+
+    private static let mainConnection: MainConnection? = resolve("CGSMainConnectionID")
+    private static let setProperty: SetProperty? = resolve("CGSSetConnectionProperty")
+
+    private static func resolve<Function>(_ symbol: String) -> Function? {
+        // RTLD_DEFAULT searches the frameworks already linked through AppKit.
+        guard let address = dlsym(UnsafeMutableRawPointer(bitPattern: -2), symbol) else { return nil }
+        return unsafeBitCast(address, to: Function.self)
     }
 }
 
