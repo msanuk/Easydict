@@ -49,8 +49,15 @@ extension AppleOCREngine {
     /// Protected by `accurateRecognitionLock` until the underlying Vision operation exits.
     private static var hasAccurateRecognitionInFlight = false
 
+    /// Whether later accurate attempts use the regular limit. Protected by `accurateRecognitionLock`.
+    private static var hasPreparedAccurateRecognition = false
+
     /// Maximum time for an accurate attempt (including slot waiting) or one fast fallback.
     private var recognitionTimeout: TimeInterval { 5 }
+
+    /// The first accurate attempt after an install or system update also compiles the Vision model,
+    /// which took 28 to 43 seconds when measured on macOS 27.
+    private var modelPreparationTimeout: TimeInterval { 60 }
 
     /// Claims the accurate slot until the underlying Vision operation exits.
     private static func claimAccurateRecognition() -> Bool {
@@ -69,6 +76,29 @@ extension AppleOCREngine {
         accurateRecognitionLock.unlock()
     }
 
+    /// Ends the longer first wait, after either a success or one full wait without a result.
+    private static func finishAccuratePreparation() {
+        accurateRecognitionLock.lock()
+        hasPreparedAccurateRecognition = true
+        accurateRecognitionLock.unlock()
+    }
+
+    /// Waits for the model only when fast recognition could not read the text anyway: it supports a
+    /// few Latin languages, and returns garbled text for others such as Chinese.
+    @available(macOS 26.0, *)
+    private func accurateRecognitionTimeout(for language: TranslationLanguage) -> TimeInterval {
+        Self.accurateRecognitionLock.lock()
+        let isPrepared = Self.hasPreparedAccurateRecognition
+        Self.accurateRecognitionLock.unlock()
+        guard !isPrepared else { return recognitionTimeout }
+
+        var request = RecognizeTextRequest()
+        request.recognitionLevel = .fast
+        let isSupportedByFast = language != .auto
+            && request.supportedRecognitionLanguages.contains { $0.isEquivalent(to: language.localeLanguage) }
+        return isSupportedByFast ? recognitionTimeout : modelPreparationTimeout
+    }
+
     /// Checks if a given language is a valid and supported language for Vision's OCR.
     private func hasValidOCRLanguage(_ language: TranslationLanguage, isModernOCR: Bool = false) -> Bool {
         AppleLanguageMapper.shared.isSupportedOCRLanguage(language, isModernOCR: isModernOCR)
@@ -83,9 +113,10 @@ extension AppleOCREngine {
         language: TranslationLanguage
     ) async throws
         -> [RecognizedTextObservation] {
+        let accurateTimeout = accurateRecognitionTimeout(for: language)
         do {
             return try await Task.withTimeout(
-                seconds: recognitionTimeout
+                seconds: accurateTimeout
             ) { [weak self] in
                 guard let self else { throw CancellationError() }
                 try Task.checkCancellation()
@@ -95,17 +126,22 @@ extension AppleOCREngine {
                 }
                 defer { Self.releaseAccurateRecognition() }
                 try Task.checkCancellation()
-                return try await performModernVisionOCR(
+                let observations = try await performModernVisionOCR(
                     on: cgImage,
                     language: language,
                     recognitionLevel: .accurate
                 )
+                Self.finishAccuratePreparation()
+                return observations
             }
         } catch is CancellationError {
             throw CancellationError()
         } catch {
             try Task.checkCancellation()
-            logAccurateRecognitionFallback(error: error)
+            if error is TaskTimeoutError, accurateTimeout > recognitionTimeout {
+                Self.finishAccuratePreparation()
+            }
+            logAccurateRecognitionFallback(error: error, timeout: accurateTimeout)
         }
 
         do {
@@ -129,10 +165,10 @@ extension AppleOCREngine {
         }
     }
 
-    private func logAccurateRecognitionFallback(error: Error) {
+    private func logAccurateRecognitionFallback(error: Error, timeout: TimeInterval) {
         if error is TaskTimeoutError {
             logError(
-                "Accurate Vision OCR timed out after \(recognitionTimeout) seconds; "
+                "Accurate Vision OCR timed out after \(timeout) seconds; "
                     + "retrying with fast recognition"
             )
         } else {
