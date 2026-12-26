@@ -76,7 +76,7 @@ extension AppleOCREngine {
         accurateRecognitionLock.unlock()
     }
 
-    /// Ends the longer first wait, after either a success or one full wait without a result.
+    /// Ends the longer first wait, after either a finished attempt or one full wait without a result.
     private static func finishAccuratePreparation() {
         accurateRecognitionLock.lock()
         hasPreparedAccurateRecognition = true
@@ -143,7 +143,9 @@ extension AppleOCREngine {
             throw CancellationError()
         } catch {
             try Task.checkCancellation()
-            if error is TaskTimeoutError, waitsForModel {
+            // An image without text also loads the model, and only reports the missing text as an error.
+            let hasNoText = (error as? QueryError)?.type == .noResult
+            if waitsForModel, hasNoText || error is TaskTimeoutError {
                 Self.finishAccuratePreparation()
             }
             logAccurateRecognitionFallback(error: error, timeout: accurateTimeout)

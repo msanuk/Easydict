@@ -414,8 +414,17 @@ extension ScreenshotTool {
 enum ScreenshotSaver {
     // MARK: Internal
 
+    /// Saving again while the panel is open makes it save the latest image instead.
     /// - Parameter onSave: Runs after the file is written, not when the user cancels.
     static func save(_ image: CGImage, size: CGSize, from window: NSWindow, onSave: @escaping () -> () = {}) {
+        request = Request(image: image, size: size, window: window, onSave: onSave)
+        // The editor sits above menus, so it would cover the save panel.
+        for window in [window] + (window.childWindows ?? [])
+            where !loweredWindows.contains(where: { $0.window === window }) {
+            loweredWindows.append((window, window.level))
+            window.level = .floating
+        }
+
         if let savePanel {
             savePanel.makeKeyAndOrderFront(nil)
             return
@@ -425,30 +434,29 @@ enum ScreenshotSaver {
         savePanel.canCreateDirectories = true
         savePanel.nameFieldStringValue = "Easydict_\(String.fileTimestampFormatter().string(from: .now)).png"
         self.savePanel = savePanel
-
-        // The editor sits above menus, so it would cover the save panel.
-        let windows = [window] + (window.childWindows ?? [])
-        let levels = windows.map(\.level)
-        windows.forEach { $0.level = .floating }
         savePanel.level = .modalPanel
 
         let previousApp = NSWorkspace.shared.frontmostApplication
         NSApp.activate(ignoringOtherApps: true)
         savePanel.begin { response in
             self.savePanel = nil
-            for (window, level) in zip(windows, levels) { window.level = level }
+            for (window, level) in loweredWindows { window.level = level }
+            loweredWindows = []
+            guard let request else { return }
+            self.request = nil
             let returnsFocus = previousApp.map { $0 != .current && $0.activate(options: []) } ?? false
             if response == .OK, let url = savePanel.url {
                 do {
-                    try NSBitmapImageRep.screenshot(image, size: size).pngData().write(to: url, options: .atomic)
-                    onSave()
+                    try NSBitmapImageRep.screenshot(request.image, size: request.size).pngData()
+                        .write(to: url, options: .atomic)
+                    request.onSave()
                     return
                 } catch {
                     logError("Save screenshot failed: \(error)")
-                    AppToast.banner(error.localizedDescription, kind: .error, on: window.screen)
+                    AppToast.banner(error.localizedDescription, kind: .error, on: request.window.screen)
                 }
             }
-            focus(window, afterDeactivation: returnsFocus)
+            focus(request.window, afterDeactivation: returnsFocus)
         }
     }
 
@@ -459,6 +467,16 @@ enum ScreenshotSaver {
 
     // MARK: Private
 
+    private struct Request {
+        let image: CGImage
+        let size: CGSize
+        let window: NSWindow
+        let onSave: () -> ()
+    }
+
+    private static var request: Request?
+    /// Windows moved below the save panel, with the levels to restore when it closes.
+    private static var loweredWindows: [(window: NSWindow, level: NSWindow.Level)] = []
     private static var savePanel: NSSavePanel?
     private static var focusReturn: AnyCancellable?
 

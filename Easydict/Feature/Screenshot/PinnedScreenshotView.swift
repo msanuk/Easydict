@@ -118,7 +118,8 @@ final class PinnedScreenshotView: NSView, NSMenuItemValidation {
             if textOverlay == nil { closePin() } else { endSelectingText() }
         } else if event.modifierFlags.isDisjoint(with: [.command, .control, .option]),
                   event.shortcutCharacter == "c" {
-            if textOverlay == nil { toggleTextSelection() } else { copyText() }
+            // Without Live Text there is nothing to select, so all text is copied.
+            if textOverlay == nil, ScreenshotTextOverlay.isSupported { toggleTextSelection() } else { copyText() }
         }
     }
 
