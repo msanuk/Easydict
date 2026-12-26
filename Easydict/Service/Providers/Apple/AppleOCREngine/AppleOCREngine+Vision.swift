@@ -114,6 +114,7 @@ extension AppleOCREngine {
     ) async throws
         -> [RecognizedTextObservation] {
         let accurateTimeout = accurateRecognitionTimeout(for: language)
+        let waitsForModel = accurateTimeout > recognitionTimeout
         do {
             return try await Task.withTimeout(
                 seconds: accurateTimeout
@@ -131,14 +132,18 @@ extension AppleOCREngine {
                     language: language,
                     recognitionLevel: .accurate
                 )
-                Self.finishAccuratePreparation()
+                // English and Chinese use separate models, so a success for a language that fast
+                // recognition supports does not mean the other model is ready.
+                if waitsForModel {
+                    Self.finishAccuratePreparation()
+                }
                 return observations
             }
         } catch is CancellationError {
             throw CancellationError()
         } catch {
             try Task.checkCancellation()
-            if error is TaskTimeoutError, accurateTimeout > recognitionTimeout {
+            if error is TaskTimeoutError, waitsForModel {
                 Self.finishAccuratePreparation()
             }
             logAccurateRecognitionFallback(error: error, timeout: accurateTimeout)
