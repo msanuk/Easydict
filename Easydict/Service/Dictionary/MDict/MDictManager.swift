@@ -99,9 +99,12 @@ final class MDictManager: ObservableObject {
     // MARK: - Remove
 
     func removeDictionary(at offsets: IndexSet) {
-        let pathsToRemove = Set(offsets.map { records[$0].mdxPath })
+        let removed = offsets.map { records[$0] }
         records.remove(atOffsets: offsets)
-        for path in pathsToRemove { invalidateDictionary(at: path) }
+        for record in removed {
+            invalidateDictionary(at: record.mdxPath)
+            for url in [record.mdxURL] + record.mddURLs { MDictMetadataCache.shared.remove(for: url) }
+        }
         persist()
     }
 
@@ -115,6 +118,8 @@ final class MDictManager: ObservableObject {
     func setEnabled(_ enabled: Bool, for record: MDictDictionaryRecord) {
         guard let idx = records.firstIndex(where: { $0.id == record.id }) else { return }
         records[idx].enabled = enabled
+        // Release the reader, resource caches, and search index. Lookup reloads the dictionary on demand.
+        if !enabled { invalidateDictionary(at: record.mdxPath) }
         persist()
     }
 

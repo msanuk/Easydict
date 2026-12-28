@@ -28,4 +28,32 @@ struct MDictManagerTests {
             #expect(try authorized.lookup("word")?.contains("data:image/png;") == true)
         }
     }
+
+    @MainActor
+    @Test("Disabling unloads a dictionary, enabling reloads it, and removal clears its cached metadata")
+    func unloading() async throws {
+        let manager = MDictManager.shared
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("Fixture.mdx")
+        try MDictReaderTests.dictionaryData([("word", "definition")]).write(to: url)
+
+        try manager.importDictionary(mdxURL: url)
+        let record = try #require(manager.records.first { $0.mdxPath == url.path })
+        defer { manager.removeDictionary(record) }
+        let isLoaded = { manager.loadedDictionaries.contains { $0.mdxURL.path == url.path } }
+        #expect(isLoaded())
+
+        manager.setEnabled(false, for: record)
+        #expect(!isLoaded())
+        manager.setEnabled(true, for: record)
+        let reloaded = await manager.dictionariesForLookup().first { $0.mdxURL.path == url.path }
+        #expect(try reloaded?.lookup("word") == "definition")
+        #expect(MDictMetadataCache.shared.load(for: url) != nil)
+
+        manager.removeDictionary(record)
+        #expect(!isLoaded())
+        #expect(MDictMetadataCache.shared.load(for: url) == nil)
+    }
 }

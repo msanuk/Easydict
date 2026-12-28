@@ -74,6 +74,11 @@ final class MDictMetadataCache {
         }
     }
 
+    /// The dictionary file itself may already be gone, so only its path is needed.
+    func remove(for fileURL: URL) {
+        try? fileManager.removeItem(at: cacheURL(for: fileURL))
+    }
+
     // MARK: Private
 
     private struct CacheEntry: Codable {
