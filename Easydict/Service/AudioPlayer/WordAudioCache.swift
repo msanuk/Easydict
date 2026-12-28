@@ -93,6 +93,30 @@ enum WordAudioCache {
         return try await localAsset(cached)
     }
 
+    /// Application Support is never purged by macOS, so drop the oldest downloads beyond the limit.
+    static func trim(
+        directory: URL = AppPathManager.current.audioCacheDirectory,
+        limit: Int = 200 * 1024 * 1024
+    ) {
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]
+        let fileManager = FileManager.default
+        // A linked directory can hold files that Easydict did not download.
+        guard (try? directory.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == false,
+              let urls = try? fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: Array(keys))
+        else { return }
+
+        let files = urls.compactMap { url -> (url: URL, size: Int, date: Date)? in
+            guard let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true,
+                  let size = values.fileSize, let date = values.contentModificationDate else { return nil }
+            return (url, size, date)
+        }
+        var total = files.reduce(0) { $0 + $1.size }
+        for file in files.sorted(by: { $0.date < $1.date }) {
+            guard total > limit else { return }
+            if (try? fileManager.removeItem(at: file.url)) != nil { total -= file.size }
+        }
+    }
+
     // MARK: Private
 
     private static func localAsset(_ url: URL) async throws -> AVURLAsset {

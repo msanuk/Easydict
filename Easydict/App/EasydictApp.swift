@@ -154,6 +154,7 @@ struct EasydictApp: App {
         AntigravityCLIService.catalogStore.startAutomaticRefresh()
         CLIServer.shared.start()
         Task.detached(priority: .utility) {
+            WordAudioCache.trim()
             CrashReportArchiver.shared.archiveSystemCrashReports()
             try? await Task.sleep(for: .seconds(20))
             CrashReportArchiver.shared.archiveSystemCrashReports()
