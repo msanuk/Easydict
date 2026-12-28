@@ -247,8 +247,13 @@ public class AppleLanguageMapper {
     ] {
         let languages = sortedOCRRecognitionLanguages(for: language, isModernOCR: isModernOCR)
 
-        // Convert to Locale.Language
-        return languages.compactMap { $0.localeLanguage }
+        // Vision ignores "lzh" and reads the image as the next language in the list, so request
+        // Simplified Chinese in its place and keep only the first occurrence.
+        var seenLanguages = Set<TranslationLanguage>()
+        return languages
+            .map { $0 == .classicalChinese ? .simplifiedChinese : $0 }
+            .filter { seenLanguages.insert($0).inserted }
+            .map(\.localeLanguage)
     }
 
     /// Check if the language is supported by Apple OCR.

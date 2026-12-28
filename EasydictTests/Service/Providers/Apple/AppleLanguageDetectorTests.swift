@@ -152,6 +152,17 @@ struct AppleLanguageDetectorTests {
         #expect(mapper.language(for: "pt_PT") == .portuguese)
     }
 
+    @Test("Classical Chinese OCR requests Simplified Chinese first")
+    func classicalChineseOCRLanguages() {
+        let languages = AppleLanguageMapper.shared.ocrRecognitionLocaleLanguages(
+            for: .classicalChinese, isModernOCR: true
+        )
+        let simplifiedChinese = TranslationLanguage.simplifiedChinese.localeLanguage
+        #expect(languages.first == simplifiedChinese)
+        #expect(languages.filter { $0 == simplifiedChinese }.count == 1)
+        #expect(!languages.contains(TranslationLanguage.classicalChinese.localeLanguage))
+    }
+
     // MARK: Private
 
     private let detector = AppleLanguageDetector()
